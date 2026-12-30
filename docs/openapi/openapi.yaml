@@ -1,0 +1,316 @@
+openapi: 3.0.3
+info:
+  title: SaaS Ticketing & Event Management API (Showcase)
+  description: >
+    Representative high-level OpenAPI 3.0 specification for a multi-tenant ticketing and event
+    management platform built with Spring Boot, Java, PostgreSQL (schema-per-tenant isolation),
+    and OWASP ASVS security controls. Internal administrative, billing, webhook, and operational
+    endpoints are intentionally omitted from this public showcase.
+  version: 1.0.0
+servers:
+  - url: https://api.example.com/api/v1
+    description: Example API Base URL
+
+tags:
+  - name: Authentication
+    description: Session login, token refresh, logout, and password recovery
+  - name: Events
+    description: Event scheduling, status toggles, and recurring series
+  - name: Products
+    description: Ticket product configuration, pricing, and availability
+  - name: Addons
+    description: Standalone goods and services catalog
+  - name: Skins & Layouts
+    description: Visual ticket rendering templates
+  - name: Ticket Scanning
+    description: High-level mobile QR ticket verification
+  - name: Sales
+    description: Representative ticket issuance endpoints
+  - name: Tax & VAT
+    description: VAT rate reference lookup
+
+paths:
+  # -------------------------------------------------------------------------
+  # AUTHENTICATION
+  # -------------------------------------------------------------------------
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Authenticate user credentials
+      description: Issues HttpOnly access/refresh session cookies, or triggers a time-limited MFA challenge.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: operator@example.com
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Authenticated (HttpOnly cookies set)
+        '401':
+          description: Invalid credentials
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Rotate refresh token and issue a new access cookie
+      description: Synchronized across browser tabs via the Web Locks API to prevent rotation race conditions.
+      responses:
+        '200': { description: Session refreshed }
+        '401': { description: Refresh token expired or revoked }
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Invalidate current session
+      responses:
+        '200': { description: Session terminated and cookies cleared }
+
+  /auth/password-reset/request:
+    post:
+      tags: [Authentication]
+      summary: Request password reset email
+      description: Sends a reset link using URL fragment token delivery to avoid query-string leakage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200': { description: Reset request accepted }
+
+  /auth/password-reset/confirm:
+    post:
+      tags: [Authentication]
+      summary: Confirm password reset with token from URL fragment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, newPassword]
+              properties:
+                token: { type: string }
+                newPassword: { type: string, format: password }
+      responses:
+        '200': { description: Password updated }
+        '400': { description: Invalid or expired token }
+
+  # -------------------------------------------------------------------------
+  # EVENTS
+  # -------------------------------------------------------------------------
+  /events:
+    get:
+      tags: [Events]
+      summary: List events for the current tenant
+      responses:
+        '200': { description: Paginated event list }
+    post:
+      tags: [Events]
+      summary: Create a new event
+      responses:
+        '201': { description: Event created }
+
+  /events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Events]
+      summary: Get event details
+      responses:
+        '200': { description: Event details }
+        '404': { description: Event not found }
+    put:
+      tags: [Events]
+      summary: Update event details
+      responses:
+        '200': { description: Event updated }
+    delete:
+      tags: [Events]
+      summary: Soft-delete event
+      description: Blocked if historical ticket issuances exist for the event.
+      responses:
+        '204': { description: Event archived }
+        '409': { description: Event has existing sales history }
+
+  /events/recurrences:
+    get:
+      tags: [Events]
+      summary: List configured recurring event series
+      responses:
+        '200': { description: List of recurrence definitions }
+
+  /events/{id}/recurrence:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Events]
+      summary: Configure recurring schedule for an event
+      responses:
+        '200': { description: Recurrence saved }
+
+  # -------------------------------------------------------------------------
+  # PRODUCTS
+  # -------------------------------------------------------------------------
+  /products:
+    get:
+      tags: [Products]
+      summary: List ticket products for the current tenant
+      responses:
+        '200': { description: List of ticket products }
+    post:
+      tags: [Products]
+      summary: Create a ticket product
+      responses:
+        '201': { description: Product created }
+
+  /products/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Products]
+      summary: Get ticket product details
+      responses:
+        '200': { description: Product details }
+    put:
+      tags: [Products]
+      summary: Update ticket product
+      responses:
+        '200': { description: Product updated }
+    delete:
+      tags: [Products]
+      summary: Soft-delete ticket product
+      description: Blocked if historical transactions exist for the product.
+      responses:
+        '204': { description: Product archived }
+        '409': { description: Product has existing sales history }
+
+  # -------------------------------------------------------------------------
+  # ADDONS
+  # -------------------------------------------------------------------------
+  /addons:
+    get:
+      tags: [Addons]
+      summary: List available addons
+      responses:
+        '200': { description: List of addons }
+    post:
+      tags: [Addons]
+      summary: Create a reusable addon
+      responses:
+        '201': { description: Addon created }
+
+  # -------------------------------------------------------------------------
+  # SKINS & LAYOUTS
+  # -------------------------------------------------------------------------
+  /skins:
+    get:
+      tags: [Skins & Layouts]
+      summary: List ticket visual templates
+      responses:
+        '200': { description: List of skin templates }
+    post:
+      tags: [Skins & Layouts]
+      summary: Create a ticket visual template
+      responses:
+        '201': { description: Skin template created }
+
+  /skins/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Skins & Layouts]
+      summary: Get skin template configuration
+      responses:
+        '200': { description: Skin template details }
+    put:
+      tags: [Skins & Layouts]
+      summary: Update skin template configuration
+      responses:
+        '200': { description: Skin template updated }
+    delete:
+      tags: [Skins & Layouts]
+      summary: Soft-delete skin template
+      responses:
+        '204': { description: Skin template archived }
+
+  # -------------------------------------------------------------------------
+  # TICKET SCANNING
+  # -------------------------------------------------------------------------
+  /scanning/events:
+    get:
+      tags: [Ticket Scanning]
+      summary: List active events available for admission scanning
+      responses:
+        '200': { description: Active events list }
+
+  /scanning/scans:
+    post:
+      tags: [Ticket Scanning]
+      summary: Validate a scanned QR ticket payload
+      responses:
+        '200': { description: Admission verification result }
+
+  # -------------------------------------------------------------------------
+  # SALES
+  # -------------------------------------------------------------------------
+  /sales/events:
+    get:
+      tags: [Sales]
+      summary: List events open for ticket sales
+      responses:
+        '200': { description: Sellable events list }
+
+  /sales/tickets:
+    post:
+      tags: [Sales]
+      summary: Issue tickets for an order
+      responses:
+        '201': { description: Tickets issued }
+
+  # -------------------------------------------------------------------------
+  # TAX & VAT
+  # -------------------------------------------------------------------------
+  /vat-rates:
+    get:
+      tags: [Tax & VAT]
+      summary: List available VAT tax rates
+      responses:
+        '200': { description: VAT rates reference table }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session_cookie
